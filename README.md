@@ -24,6 +24,7 @@ Currently this package support:
 - [MailChimp](https://mailchimp.com)
 - [MailerLite](https://mailerlite.com)
 - [Brevo](https://brevo.com)
+- [Resend](https://resend.com)
 
 ## Support us
 
@@ -96,6 +97,8 @@ return [
              * When using the MailerLite driver, this should be a MailerLite group id.
              *
              * When using the Brevo driver, this should be a Brevo list id (integer).
+             *
+             * When using the Resend driver, this should be a Resend segment id.
              */
             'id' => env('NEWSLETTER_LIST_ID'),
         ],
@@ -166,6 +169,34 @@ Newsletter::subscribeOrUpdate('jane@example.com', ['FIRSTNAME' => 'Jane'], 'subs
 `getMember`, `hasMember`, and `isSubscribed` use the selected list, or `default_list_name` when omitted. `isSubscribed` also checks email blocklisting and list-specific unsubscriptions. `getMember` returns an array containing the contact's attributes, or `false` when the contact is not in that list.
 
 `unsubscribe` removes the contact from only the selected (or default) list. It does not globally blocklist or delete the contact. **`delete` permanently deletes the contact across the Brevo account, regardless of the list name.** Use `unsubscribe` to remove only list membership.
+
+Failed API requests return `false`. Use `Newsletter::getLastError()` and `Newsletter::lastActionSucceeded()` to inspect errors. Subscribe, update, and unsubscribe return the refreshed contact; if that follow-up lookup fails, they return `false` even though the preceding mutation may already have succeeded.
+
+### Using Resend
+
+To use Resend, install this extra package.
+
+```bash
+composer require resend/resend-php
+```
+
+The `driver` key of the `newsletter` config file must be set to `Spatie\Newsletter\Drivers\ResendDriver::class`.
+
+Set `newsletter.driver_arguments.api_key` using `NEWSLETTER_API_KEY`. The API key must have full access: a sending-only key cannot manage contacts. Set `newsletter.lists.subscribers.id` using `NEWSLETTER_LIST_ID` to the id of a segment in your Resend dashboard.
+
+The `endpoint` config value is unused by this driver and can remain null. A preconfigured `Resend\Client` can be passed through `newsletter.driver_arguments.client`.
+
+Contacts are global in Resend: a list only decides which segment a contact is added to. Pass Resend contact fields (`first_name`, `last_name`, `properties`) as the second argument:
+
+```php
+Newsletter::subscribeOrUpdate('jane@example.com', ['first_name' => 'Jane'], 'subscribers');
+```
+
+`subscribe` creates a contact and adds it to the segment. `subscribeOrUpdate` also updates existing contacts. Both set `unsubscribed` to `false`. The fourth argument accepts additional Resend contact fields; it cannot override the email or the `unsubscribed` flag.
+
+`getMember`, `hasMember`, and `isSubscribed` use the selected list, or `default_list_name` when omitted. `getMember` returns the contact as an array, or `false` when the contact is not in that segment. `isSubscribed` also checks the contact's global `unsubscribed` flag.
+
+`unsubscribe` removes the contact from only the selected (or default) segment. It does not mark the contact as unsubscribed or delete it. **`delete` permanently deletes the contact across the Resend account, regardless of the list name.** Use `unsubscribe` to remove only segment membership.
 
 Failed API requests return `false`. Use `Newsletter::getLastError()` and `Newsletter::lastActionSucceeded()` to inspect errors. Subscribe, update, and unsubscribe return the refreshed contact; if that follow-up lookup fails, they return `false` even though the preceding mutation may already have succeeded.
 
