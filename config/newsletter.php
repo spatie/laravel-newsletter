@@ -46,6 +46,8 @@ return [
              * When using MailerLite Driver, this should be a MailerLite group ID
              *
              * When using the Brevo driver, this should be a Brevo list id (integer).
+             *
+             * When using the Resend driver, this should be a Resend segment id.
              */
             'id' => env('NEWSLETTER_LIST_ID'),
         ],
