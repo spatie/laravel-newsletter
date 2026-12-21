@@ -2,6 +2,21 @@
 
 All notable changes to `laravel-newsletter` will be documented in this file.
 
+## 5.6.0 - 2026-12-21
+
+### What's new
+
+- Add an optional Resend driver that maps newsletter lists to Resend segments. Thanks to @roble for #356.
+- Create and update contacts, check segment membership and subscription status, and remove contacts from a selected or default segment.
+- Keep `unsubscribe` and `delete` segment-scoped, preserving the global contact and other segment memberships. Updates preserve existing global opt-outs.
+- Document setup and error handling, with Laravel facade tests covering SDK requests, pagination, API and transport errors, and partial failures.
+
+### Setup
+
+Install `resend/resend-php:^1.0`, select `Spatie\Newsletter\Drivers\ResendDriver::class`, and configure `NEWSLETTER_API_KEY` with a full-access API key and `NEWSLETTER_LIST_ID` with a segment id. Existing drivers and runtime requirements are unchanged.
+
+**Full changelog:** https://github.com/spatie/laravel-newsletter/compare/5.5.0...5.6.0
+
 ## 5.5.0 - 2026-10-19
 
 ### What's new
@@ -22,7 +37,7 @@ All notable changes to `laravel-newsletter` will be documented in this file.
 
 ### What's Changed
 
-* Bump ramsey/composer-install from 3 to 4 by @dependabot[bot] in https://github.com/spatie/laravel-newsletter/pull/347
+* Bump ramsey/composer-install from 3 to 4 by @dependabot\[bot\] in https://github.com/spatie/laravel-newsletter/pull/347
 * Add MailerLite driver support by @freekmurze in https://github.com/spatie/laravel-newsletter/pull/348
 
 **Full Changelog**: https://github.com/spatie/laravel-newsletter/compare/5.3.2...5.4.0
