@@ -1,13 +1,14 @@
 {
     "name": "spatie/laravel-newsletter",
-    "description": "Manage Mailcoach, MailChimp, MailerLite and Brevo newsletters in Laravel",
+    "description": "Manage Mailcoach, MailChimp, MailerLite, Brevo and Resend newsletters in Laravel",
     "keywords": [
         "laravel",
         "newsletter",
         "mailcoach",
         "mailchimp",
         "mailerlite",
-        "brevo"
+        "brevo",
+        "resend"
     ],
     "homepage": "https://github.com/spatie/laravel-newsletter",
     "license": "MIT",
@@ -28,7 +29,8 @@
         "spatie/mailcoach-sdk-php": "For working with Mailcoach",
         "drewm/mailchimp-api": "For working with MailChimp",
         "mailerlite/mailerlite-php": "For working with MailerLite",
-        "getbrevo/brevo-php": "For working with Brevo"
+        "getbrevo/brevo-php": "For working with Brevo",
+        "resend/resend-php": "For working with Resend"
     },
     "require-dev": {
         "drewm/mailchimp-api": "^2.5",
@@ -40,6 +42,7 @@
         "orchestra/testbench": "^10.0|^11.0",
         "pestphp/pest": "^3.0|^4.0",
         "phpstan/phpstan": "^2.1",
+        "resend/resend-php": "^1.0",
         "spatie/mailcoach-sdk-php": "^1.0",
         "spatie/ray": "^1.28"
     },
