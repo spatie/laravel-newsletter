@@ -192,11 +192,11 @@ Contacts are global in Resend: a list only decides which segment a contact is ad
 Newsletter::subscribeOrUpdate('jane@example.com', ['first_name' => 'Jane'], 'subscribers');
 ```
 
-`subscribe` creates a contact and adds it to the segment. `subscribeOrUpdate` also updates existing contacts. Both set `unsubscribed` to `false`. The fourth argument accepts additional Resend contact fields; it cannot override the email or the `unsubscribed` flag.
+`subscribe` creates a contact and adds it to the segment. `subscribeOrUpdate` also updates existing contacts and adds them to the segment if needed. New contacts have `unsubscribed` set to `false`; updates preserve existing global opt-outs. The fourth argument accepts additional Resend contact fields; it cannot override the email or the `unsubscribed` flag.
 
 `getMember`, `hasMember`, and `isSubscribed` use the selected list, or `default_list_name` when omitted. `getMember` returns the contact as an array, or `false` when the contact is not in that segment. `isSubscribed` also checks the contact's global `unsubscribed` flag.
 
-`unsubscribe` removes the contact from only the selected (or default) segment. It does not mark the contact as unsubscribed or delete it. **`delete` permanently deletes the contact across the Resend account, regardless of the list name.** Use `unsubscribe` to remove only segment membership.
+`unsubscribe` and `delete` remove the contact from only the selected (or default) segment. They preserve the global contact, its subscription status, and all other segment memberships. `unsubscribe` returns the refreshed contact; `delete` returns a boolean. To intentionally delete a contact account-wide, use the underlying SDK through `Newsletter::getApi()`.
 
 Failed API requests return `false`. Use `Newsletter::getLastError()` and `Newsletter::lastActionSucceeded()` to inspect errors. Subscribe, update, and unsubscribe return the refreshed contact; if that follow-up lookup fails, they return `false` even though the preceding mutation may already have succeeded.
 

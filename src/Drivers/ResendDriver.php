@@ -62,22 +62,28 @@ class ResendDriver implements Driver
     ): array|false {
         return $this->tryRequest(function () use ($email, $properties, $listName, $options) {
             $segmentId = $this->getSegmentId($listName);
-            $fields = array_merge($options, $properties, ['unsubscribed' => false]);
-            unset($fields['email']);
+            $fields = array_merge($options, $properties);
+            unset($fields['email'], $fields['unsubscribed']);
 
             $contact = $this->getContact($email);
 
-            if ($contact) {
-                $this->resend->contacts->update(rawurlencode($email), $fields);
-                $contactId = $contact['id'];
-                $inSegment = $this->inSegment($contactId, $segmentId);
-            } else {
-                $contactId = $this->resend->contacts->create(array_merge($fields, ['email' => $email]))->id;
-                $inSegment = false;
+            if (! $contact) {
+                $contactId = $this->resend->contacts->create(array_merge($fields, [
+                    'unsubscribed' => false,
+                    'email' => $email,
+                ]))->id;
+
+                $this->resend->contacts->segments->add($contactId, $segmentId);
+
+                return $this->getContact($email);
             }
 
-            if (! $inSegment) {
-                $this->resend->contacts->segments->add($contactId, $segmentId);
+            if ($fields !== []) {
+                $this->resend->contacts->update(rawurlencode($email), $fields);
+            }
+
+            if (! $this->inSegment($contact['id'], $segmentId)) {
+                $this->resend->contacts->segments->add($contact['id'], $segmentId);
             }
 
             return $this->getContact($email);
@@ -95,8 +101,8 @@ class ResendDriver implements Driver
 
     public function delete(string $email, string $listName = ''): bool
     {
-        return (bool) $this->tryRequest(function () use ($email) {
-            $this->resend->contacts->remove(rawurlencode($email));
+        return (bool) $this->tryRequest(function () use ($email, $listName) {
+            $this->resend->contacts->segments->remove(rawurlencode($email), $this->getSegmentId($listName));
 
             return true;
         });

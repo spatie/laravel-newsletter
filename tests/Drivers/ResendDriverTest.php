@@ -1,8 +1,15 @@
 <?php
 
+use GuzzleHttp\Client as HttpClient;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Psr7\Response;
 use Resend\Client;
 use Resend\Contracts\Transporter;
 use Resend\Exceptions\ErrorException;
+use Resend\Transporters\HttpTransporter;
 use Resend\ValueObjects\ApiKey;
 use Resend\ValueObjects\Transporter\BaseUri;
 use Resend\ValueObjects\Transporter\Headers;
@@ -11,9 +18,7 @@ use Spatie\Newsletter\Drivers\ResendDriver;
 use Spatie\Newsletter\Facades\Newsletter;
 
 beforeEach(function () {
-    // "METHOD /path" => response array, ErrorException to throw, or a Closure returning either.
     $this->routes = new ArrayObject;
-    // Every request sent, as "METHOD /path?query body".
     $this->requests = new ArrayObject;
 
     $transporter = new class($this->routes, $this->requests) implements Transporter
@@ -129,20 +134,35 @@ it('creates an unknown contact when subscribing or updating', function () {
         ]);
 });
 
-it('updates an existing contact and resubscribes it', function (array $segments, bool $added) {
+it('updates an existing contact without clearing its global opt-out', function (array $segments, bool $added) {
     $this->routes["GET {$this->path}"] = ['unsubscribed' => true] + $this->contact;
     $this->routes["PATCH {$this->path}"] = ['object' => 'contact', 'id' => 'c_1'];
     $this->routes['GET /contacts/c_1/segments'] = ($this->segments)(...$segments);
     $this->routes['POST /contacts/c_1/segments/seg_1'] = ['id' => 'seg_1'];
 
-    expect(Newsletter::subscribeOrUpdate($this->email, ['first_name' => 'Jane']))->toBeArray()
+    expect(Newsletter::subscribeOrUpdate($this->email, ['first_name' => 'Jane'], options: ['unsubscribed' => false]))->toBe(['unsubscribed' => true] + $this->contact)
         ->and($this->requests->getArrayCopy())
-        ->toContain("PATCH {$this->path} ".json_encode(['first_name' => 'Jane', 'unsubscribed' => false]))
+        ->toContain("PATCH {$this->path} ".json_encode(['first_name' => 'Jane']))
         ->and(in_array('POST /contacts/c_1/segments/seg_1', $this->requests->getArrayCopy(), true))->toBe($added);
 })->with([
     'already in the segment' => [['seg_1'], false],
     'in another segment' => [['seg_2'], true],
 ]);
+
+it('adds an existing contact to a segment without requiring contact fields', function () {
+    $this->routes["GET {$this->path}"] = $this->contact;
+    $this->routes['GET /contacts/c_1/segments'] = ($this->segments)('seg_2');
+    $this->routes['POST /contacts/c_1/segments/seg_1'] = ['id' => 'seg_1'];
+
+    expect(Newsletter::subscribeOrUpdate($this->email))->toBe($this->contact)
+        ->and(Newsletter::lastActionSucceeded())->toBeTrue()
+        ->and($this->requests->getArrayCopy())->toBe([
+            "GET {$this->path}",
+            'GET /contacts/c_1/segments?limit=100',
+            'POST /contacts/c_1/segments/seg_1',
+            "GET {$this->path}",
+        ]);
+});
 
 it('removes only the selected segment and keeps the contact', function (string $listName, string $segmentId) {
     $this->routes["DELETE {$this->path}/segments/{$segmentId}"] = ['id' => $segmentId, 'deleted' => true];
@@ -159,13 +179,16 @@ it('removes only the selected segment and keeps the contact', function (string $
     'named list' => ['customers', 'seg_2'],
 ]);
 
-it('deletes the account-wide contact using its encoded email', function () {
-    $this->routes["DELETE {$this->path}"] = ['object' => 'contact', 'id' => 'c_1', 'deleted' => true];
+it('deletes only the selected segment membership using the encoded email', function (string $listName, string $segmentId) {
+    $this->routes["DELETE {$this->path}/segments/{$segmentId}"] = ['id' => $segmentId, 'deleted' => true];
 
-    expect(Newsletter::delete($this->email))->toBeTrue()
+    expect(Newsletter::delete($this->email, $listName))->toBeTrue()
         ->and(Newsletter::lastActionSucceeded())->toBeTrue()
-        ->and($this->requests->getArrayCopy())->toBe(["DELETE {$this->path}"]);
-});
+        ->and($this->requests->getArrayCopy())->toBe(["DELETE {$this->path}/segments/{$segmentId}"]);
+})->with([
+    'default list' => ['', 'seg_1'],
+    'named list' => ['customers', 'seg_2'],
+]);
 
 it('scopes member lookups to the default or named list', function (string $method, string $listName, array $segments, bool $found) {
     $this->routes["GET {$this->path}"] = $this->contact;
@@ -244,14 +267,56 @@ it('reports transport failures', function () {
         ->and(Newsletter::getLastError())->toBe('Connection failed');
 });
 
-it('rejects invalid list configuration before sending a request', function (string $listName, mixed $segmentId) {
+it('reports errors from the real SDK HTTP transporter', function (Response|Exception $response, bool $succeeded) {
+    $transporter = new HttpTransporter(
+        new HttpClient(['handler' => HandlerStack::create(new MockHandler([$response]))]),
+        BaseUri::from('api.resend.com'),
+        Headers::withAuthorization(ApiKey::from('re_test')),
+    );
+    config()->set('newsletter.driver_arguments.client', new Client($transporter));
+
+    expect(Newsletter::getMember($this->email))->toBeFalse()
+        ->and(Newsletter::lastActionSucceeded())->toBe($succeeded);
+
+    if (! $succeeded) {
+        expect(Newsletter::getLastError())->toBeString()->not->toBeEmpty();
+    }
+})->with([
+    'missing contact' => [new Response(404, ['Content-Type' => 'application/json'], '{"statusCode":404,"name":"not_found","message":"Contact not found"}'), true],
+    'invalid API key' => [new Response(401, ['Content-Type' => 'application/json'], '{"statusCode":401,"name":"validation_error","message":"API key is invalid"}'), false],
+    'rate limit' => [new Response(429, ['Content-Type' => 'application/json'], '{"statusCode":429,"name":"rate_limit_exceeded","message":"Too many requests"}'), false],
+    'server error' => [new Response(500, ['Content-Type' => 'application/json'], '{"statusCode":500,"name":"internal_server_error","message":"Request failed"}'), false],
+    'invalid JSON' => [new Response(200, ['Content-Type' => 'application/json'], '{'), false],
+    'connection error' => [new ConnectException('Connection failed', new Request('GET', 'https://api.resend.com/contacts')), false],
+]);
+
+it('preserves errors when segment changes or follow-up lookups fail', function (string $method, string $failedRoute) {
+    $this->routes['POST /contacts'] = ['object' => 'contact', 'id' => 'c_1'];
+    $this->routes['POST /contacts/c_1/segments/seg_1'] = ['id' => 'seg_1'];
+    $this->routes["DELETE {$this->path}/segments/seg_1"] = ['id' => 'seg_1', 'deleted' => true];
+    $this->routes["GET {$this->path}"] = $this->contact;
+    $this->routes['GET /contacts/c_1/segments'] = ($this->segments)('seg_2');
+    $this->routes[$failedRoute === 'lookup' ? "GET {$this->path}" : $failedRoute] = ($this->error)(500, 'Request failed');
+
+    expect(Newsletter::$method($this->email))->toBeFalse()
+        ->and(Newsletter::lastActionSucceeded())->toBeFalse()
+        ->and(Newsletter::getLastError())->toBe('Request failed');
+})->with([
+    'subscribe segment failure' => ['subscribe', 'POST /contacts/c_1/segments/seg_1'],
+    'upsert segment failure' => ['subscribeOrUpdate', 'POST /contacts/c_1/segments/seg_1'],
+    'membership lookup failure' => ['getMember', 'GET /contacts/c_1/segments'],
+    'subscribe follow-up failure' => ['subscribe', 'lookup'],
+    'unsubscribe follow-up failure' => ['unsubscribe', 'lookup'],
+]);
+
+it('rejects invalid list configuration before sending a request', function (string $method, string $listName, mixed $segmentId) {
     config()->set('newsletter.lists.subscribers.id', $segmentId);
 
-    expect(Newsletter::subscribe($this->email, listName: $listName))->toBeFalse()
+    expect(Newsletter::$method($this->email, listName: $listName))->toBeFalse()
         ->and(Newsletter::lastActionSucceeded())->toBeFalse()
         ->and(Newsletter::getLastError())->toBeString()->not->toBeEmpty()
         ->and($this->requests)->toBeEmpty();
-})->with([
+})->with(['subscribe', 'subscribeOrUpdate', 'unsubscribe', 'delete', 'getMember'])->with([
     'unknown list' => ['missing', 'seg_1'],
     'missing id' => ['', null],
     'empty id' => ['', ''],
