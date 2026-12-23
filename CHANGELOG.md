@@ -2,6 +2,15 @@
 
 All notable changes to `laravel-newsletter` will be documented in this file.
 
+## 5.6.1 - 2026-12-23
+
+### What's fixed
+
+- Fix double-encoded email addresses in Resend contact lookups, updates, and segment removals with Resend PHP SDK 1.22 and later. Thanks to @roble for #357.
+- Require Resend SDK 1.22 or later when it is installed, and document the minimum version. Resend remains optional; other newsletter drivers are unchanged.
+
+**Full changelog:** https://github.com/spatie/laravel-newsletter/compare/5.6.0...5.6.1
+
 ## 5.6.0 - 2026-12-21
 
 ### What's new
