@@ -174,10 +174,10 @@ Failed API requests return `false`. Use `Newsletter::getLastError()` and `Newsle
 
 ### Using Resend
 
-To use Resend, install this extra package.
+To use Resend, install version 1.22 or later of the SDK. The driver relies on the SDK to encode email addresses in request URLs.
 
 ```bash
-composer require resend/resend-php
+composer require resend/resend-php:^1.22
 ```
 
 The `driver` key of the `newsletter` config file must be set to `Spatie\Newsletter\Drivers\ResendDriver::class`.
