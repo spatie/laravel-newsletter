@@ -79,7 +79,7 @@ class ResendDriver implements Driver
             }
 
             if ($fields !== []) {
-                $this->resend->contacts->update(rawurlencode($email), $fields);
+                $this->resend->contacts->update($email, $fields);
             }
 
             if (! $this->inSegment($contact['id'], $segmentId)) {
@@ -93,7 +93,7 @@ class ResendDriver implements Driver
     public function unsubscribe(string $email, string $listName = ''): array|false
     {
         return $this->tryRequest(function () use ($email, $listName) {
-            $this->resend->contacts->segments->remove(rawurlencode($email), $this->getSegmentId($listName));
+            $this->resend->contacts->segments->remove($email, $this->getSegmentId($listName));
 
             return $this->getContact($email);
         });
@@ -102,7 +102,7 @@ class ResendDriver implements Driver
     public function delete(string $email, string $listName = ''): bool
     {
         return (bool) $this->tryRequest(function () use ($email, $listName) {
-            $this->resend->contacts->segments->remove(rawurlencode($email), $this->getSegmentId($listName));
+            $this->resend->contacts->segments->remove($email, $this->getSegmentId($listName));
 
             return true;
         });
@@ -147,7 +147,7 @@ class ResendDriver implements Driver
     protected function getContact(string $email): array|false
     {
         try {
-            return $this->resend->contacts->get(rawurlencode($email))->toArray();
+            return $this->resend->contacts->get($email)->toArray();
         } catch (ErrorException $exception) {
             if ($exception->getErrorCode() === 404) {
                 return false;

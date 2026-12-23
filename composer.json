@@ -42,9 +42,12 @@
         "orchestra/testbench": "^10.0|^11.0",
         "pestphp/pest": "^3.0|^4.0",
         "phpstan/phpstan": "^2.1",
-        "resend/resend-php": "^1.0",
+        "resend/resend-php": "^1.22",
         "spatie/mailcoach-sdk-php": "^1.0",
         "spatie/ray": "^1.28"
+    },
+    "conflict": {
+        "resend/resend-php": "<1.22"
     },
     "autoload": {
         "psr-4": {
